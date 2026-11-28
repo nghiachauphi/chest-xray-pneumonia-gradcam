@@ -64,7 +64,7 @@ Có GPU CUDA thì mã tự dùng GPU.
 
 1. Vào https://share.streamlit.io → **Create app** → chọn repo này, nhánh `main`.
 2. **Main file path:** `app.py`
-3. **Advanced settings → Python version:** `3.12` (torch 2.5.1 chưa hỗ trợ Python mới hơn).
+3. **Advanced settings → Python version:** để mặc định hoặc chọn 3.12 – requirements.txt tự chọn bản torch phù hợp (Windows dùng 2.5.1, Linux dùng bản CPU mới).
 4. Bấm **Deploy**. `requirements.txt` đã dùng bản PyTorch chỉ CPU nên dung lượng cài đặt nhỏ.
 
 App có sẵn 4 ảnh mẫu trong `samples/` (chọn "Dùng ảnh mẫu") để thử mà không cần tải ảnh lên.

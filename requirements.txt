@@ -1,9 +1,13 @@
-# CPU-only PyTorch (small; works on Windows, Linux and Streamlit Community Cloud).
-# torch 2.5.1 is pinned because it loads with Windows Smart App Control enabled.
+# CPU-only PyTorch (small; no CUDA download).
+# Windows: torch 2.5.1 is pinned because it loads with Windows Smart App Control enabled.
+# Linux / macOS (e.g. Streamlit Community Cloud, any Python 3.10-3.14): recent CPU build.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.5.1+cpu
-torchvision==0.20.1+cpu
-numpy<2.2
+torch==2.5.1+cpu; sys_platform == "win32"
+torchvision==0.20.1+cpu; sys_platform == "win32"
+numpy<2.2; sys_platform == "win32"
+torch>=2.9; sys_platform != "win32"
+torchvision>=0.24; sys_platform != "win32"
+numpy; sys_platform != "win32"
 pandas
 scikit-learn
 scipy

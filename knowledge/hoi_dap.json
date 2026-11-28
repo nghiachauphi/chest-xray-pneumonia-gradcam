@@ -1,0 +1,217 @@
+[
+  {
+    "id": "tom_tat",
+    "q": ["Đề tài này làm gì?", "Tóm tắt đề tài", "Nội dung chính của chuyên đề", "Bạn đã làm được gì", "Giới thiệu ngắn về đề tài"],
+    "a": "Chuyên đề xây dựng hệ thống phân loại ảnh X-quang ngực thành **bình thường / viêm phổi** bằng CNN học chuyển giao (ResNet18, DenseNet121), giải thích quyết định bằng **Grad-CAM** tự cài đặt, và **kiểm chứng định lượng** lời giải thích bằng sanity check và deletion test. Mô hình tốt nhất (ResNet18) đạt AUC {r18_auc} trên tập kiểm tra độc lập 624 ảnh, độ nhạy {r18_sens}, độ đặc hiệu {r18_spec}. Kèm theo là ứng dụng Streamlit để demo."
+  },
+  {
+    "id": "ly_do",
+    "q": ["Vì sao chọn đề tài này?", "Ý nghĩa của đề tài", "Đề tài có ý nghĩa thực tiễn gì", "Tại sao cần AI chẩn đoán viêm phổi", "Ý nghĩa học thuật"],
+    "a": "Theo WHO, năm 2019 viêm phổi làm khoảng 740.180 trẻ dưới 5 tuổi tử vong (14% số ca tử vong ở nhóm tuổi này). X-quang ngực rẻ, phổ biến nhưng việc đọc phim phụ thuộc kinh nghiệm và tuyến cơ sở thiếu bác sĩ chẩn đoán hình ảnh. AI có thể hỗ trợ sàng lọc, nhưng mô hình học sâu là \"hộp đen\" nên cần giải thích. **Học thuật:** quy trình tái lập được, chia dữ liệu đúng (theo bệnh nhân), và không chỉ vẽ Grad-CAM mà còn kiểm chứng nó. **Thực tiễn:** công cụ \"ý kiến thứ hai\" giúp bác sĩ kiểm tra mô hình có nhìn đúng vùng phổi hay không."
+  },
+  {
+    "id": "du_lieu",
+    "q": ["Bộ dữ liệu lấy ở đâu?", "Dữ liệu gồm bao nhiêu ảnh", "Nguồn dữ liệu", "Dataset Kermany là gì", "Ảnh của bệnh nhân bao nhiêu tuổi", "Dữ liệu có chất lượng không, ai gán nhãn"],
+    "a": "Bộ *Chest X-Ray Images (Pneumonia)* của Kermany và cộng sự (tạp chí *Cell*, 2018): **5.856 ảnh** X-quang ngực thẳng của trẻ **1–5 tuổi** tại Trung tâm Y tế Phụ nữ và Trẻ em Quảng Châu. Ảnh được sàng lọc chất lượng, hai bác sĩ chuyên khoa gán nhãn, tập đánh giá được bác sĩ thứ ba kiểm tra lại. Nhãn: bình thường / viêm phổi (tên tệp cho biết do vi khuẩn hay virus). Sau khi chia lại: huấn luyện {n_train} ảnh, kiểm định {n_val} ảnh, kiểm tra {n_test} ảnh ({test_pneu} viêm phổi, {test_norm} bình thường)."
+  },
+  {
+    "id": "chia_du_lieu",
+    "q": ["Chia dữ liệu như thế nào?", "Tại sao phải chia lại tập validation", "Vì sao chia theo bệnh nhân", "Rò rỉ dữ liệu là gì", "Data leakage", "StratifiedGroupKFold dùng để làm gì", "Tập val gốc có vấn đề gì"],
+    "a": "Tập kiểm định gốc chỉ có **16 ảnh** – quá ít để chọn mô hình. Em gộp train + val gốc (5.232 ảnh) rồi chia lại 90/10 bằng **StratifiedGroupKFold**: *phân tầng* theo nhãn để giữ tỉ lệ lớp, và *nhóm theo mã bệnh nhân* để mọi ảnh của một bệnh nhân chỉ nằm ở một tập. Nếu cùng một bệnh nhân có ảnh ở cả train và val, mô hình có thể \"nhớ\" đặc điểm của người đó và AUC kiểm định bị **lạc quan giả tạo** (rò rỉ dữ liệu). Kết quả kiểm tra: 0 bệnh nhân trùng giữa train và val. Tập kiểm tra gốc 624 ảnh được giữ nguyên để so sánh công bằng với các nghiên cứu khác."
+  },
+  {
+    "id": "ma_benh_nhan",
+    "q": ["Làm sao biết mã bệnh nhân?", "Mã bệnh nhân suy ra từ đâu", "Tên file ảnh có ý nghĩa gì"],
+    "a": "Mã bệnh nhân được suy ra từ tên tệp: ảnh viêm phổi có dạng *person1234_bacteria_5678.jpeg* → bệnh nhân *person1234*; ảnh bình thường có dạng *IM-0115-0001.jpeg* hoặc *NORMAL2-IM-1427-0001.jpeg* → bệnh nhân *IM-0115* / *IM-1427*. Hàm *patient_id* trong *src/prepare_data.py* thực hiện việc này."
+  },
+  {
+    "id": "mat_can_bang",
+    "q": ["Dữ liệu có mất cân bằng không?", "Xử lý mất cân bằng lớp thế nào", "Class imbalance", "Trọng số lớp là gì", "Vì sao dùng weighted cross entropy"],
+    "a": "Có: trong tập huấn luyện, ảnh viêm phổi ({train_pneu}) gấp khoảng 2,9 lần ảnh bình thường ({train_norm}). Em dùng **entropy chéo có trọng số nghịch tần suất**: w_c = N / (C · N_c), cho trọng số **1,94** với lớp bình thường và **0,67** với lớp viêm phổi, để mỗi lỗi trên ảnh bình thường bị \"phạt\" nặng hơn. Không dùng oversampling để tránh lặp ảnh, dễ quá khớp."
+  },
+  {
+    "id": "tien_xu_ly",
+    "q": ["Tiền xử lý ảnh thế nào?", "Tăng cường dữ liệu gồm những gì", "Data augmentation", "Vì sao không lật ngang ảnh", "Tại sao không dùng horizontal flip", "Kích thước ảnh đầu vào"],
+    "a": "Ảnh chuyển xám, resize 256×256 (lưu sẵn), đưa vào mạng ở **224×224**, nhân thành 3 kênh và chuẩn hoá theo ImageNet. Tăng cường khi huấn luyện: cắt ngẫu nhiên (80–100%), xoay ±10°, tịnh tiến ±5%, độ sáng/tương phản ±20%. **Không lật ngang** vì tim nằm bên trái là đặc điểm giải phẫu – lật ảnh tạo ra hình ảnh đảo phủ tạng phi thực tế. Kích thước 224 là kích thước chuẩn của các mạng tiền huấn luyện ImageNet."
+  },
+  {
+    "id": "hoc_chuyen_giao",
+    "q": ["Học chuyển giao là gì?", "Transfer learning", "Vì sao dùng trọng số ImageNet cho ảnh X-quang", "ImageNet là ảnh tự nhiên sao áp dụng cho ảnh y khoa được", "Có huấn luyện từ đầu không"],
+    "a": "Học chuyển giao là khởi tạo mạng bằng trọng số đã học trên tập lớn (ImageNet, ~1,2 triệu ảnh) rồi tinh chỉnh trên dữ liệu của mình. Dù ImageNet là ảnh tự nhiên, các lớp đầu của CNN học đặc trưng chung (cạnh, kết cấu, hình dạng) vẫn hữu ích cho ảnh X-quang; nhờ đó mô hình hội tụ nhanh và ít quá khớp khi chỉ có vài nghìn ảnh. Kermany (2018) và CheXNet đều dùng cách này. Em tinh chỉnh **toàn bộ mạng**, thay lớp cuối bằng Dropout 0,3 + Linear 2 lớp."
+  },
+  {
+    "id": "chon_mo_hinh",
+    "q": ["Vì sao chọn ResNet18 và DenseNet121?", "Tại sao không dùng mô hình lớn hơn", "So sánh ResNet và DenseNet", "Mô hình nào tốt hơn", "ResNet18 có gì đặc biệt", "DenseNet121 là gì"],
+    "a": "**ResNet18** (He và cs., 2016): 18 lớp với kết nối tắt (residual) giúp huấn luyện ổn định; ~11,2 triệu tham số, ~1,8 GFLOPs/ảnh – nhẹ, phù hợp huấn luyện trên CPU. **DenseNet121** (Huang và cs., 2017): mỗi lớp nhận đặc trưng của mọi lớp trước, ~7,0 triệu tham số, ~2,8 GFLOPs – là kiến trúc nền của CheXNet. Kết quả: ResNet18 AUC {r18_auc} ({r18_ci_lo}–{r18_ci_hi}), DenseNet121 AUC {dn_auc} ({dn_ci_lo}–{dn_ci_hi}). Khoảng tin cậy **chồng lấn** nên khác biệt không có ý nghĩa thống kê; ResNet18 nhỉnh về AUC, DenseNet121 nhỉnh về độ nhạy ({dn_sens} so với {r18_sens}). Mô hình lớn hơn khó huấn luyện trên CPU và dễ quá khớp với ~5.000 ảnh."
+  },
+  {
+    "id": "sieu_tham_so",
+    "q": ["Siêu tham số huấn luyện là gì?", "Learning rate bao nhiêu", "Dùng optimizer nào", "Huấn luyện bao nhiêu epoch", "Early stopping", "AdamW và cosine là gì", "Batch size"],
+    "a": "Bộ tối ưu **AdamW** (lr 3×10⁻⁴, weight decay 10⁻⁴), lịch giảm tốc độ học **cosine**; batch 32 (ResNet18) và 24 (DenseNet121); ResNet18 8 epoch, DenseNet121 5 epoch. Sau mỗi epoch đánh giá trên tập kiểm định, lưu trọng số có **AUC kiểm định cao nhất** (ResNet18: epoch {r18_epoch}, AUC {r18_val_auc}; DenseNet121: epoch {dn_epoch}, AUC {dn_val_auc}); dừng sớm nếu không cải thiện sau 3 epoch. Seed cố định 42 để tái lập."
+  },
+  {
+    "id": "phan_cung",
+    "q": ["Huấn luyện trên máy gì?", "Có dùng GPU không", "Huấn luyện mất bao lâu", "Tại sao huấn luyện trên CPU", "Thời gian huấn luyện"],
+    "a": "Toàn bộ huấn luyện chạy trên **CPU Intel Core i5-14400 (16 luồng)** vì máy dùng GPU AMD, không hỗ trợ CUDA. Mỗi epoch khoảng 7–8 phút khi chạy riêng; ResNet18 8 epoch khoảng 1 giờ. Hai mô hình được huấn luyện song song nên thời gian chỉ mang tính tham khảo. Notebook Colab trong repo cho phép chạy lại trên GPU T4 nhanh hơn nhiều. Ngoài ra Windows Smart App Control chặn PyTorch bản mới nên em dùng PyTorch 2.5.1."
+  },
+  {
+    "id": "ket_qua",
+    "q": ["Kết quả chính là gì?", "Độ chính xác bao nhiêu", "AUC đạt bao nhiêu", "Kết quả trên tập test", "Mô hình đạt hiệu năng thế nào", "Accuracy của mô hình"],
+    "a": "Trên tập kiểm tra độc lập **624 ảnh**, ngưỡng 0,5:\n\n| Mô hình | AUC (CI 95%) | Accuracy | Độ nhạy | Độ đặc hiệu | F1 |\n|---|---|---|---|---|---|\n| ResNet18 | {r18_auc} ({r18_ci_lo}–{r18_ci_hi}) | {r18_acc} | {r18_sens} | {r18_spec} | {r18_f1} |\n| DenseNet121 | {dn_auc} ({dn_ci_lo}–{dn_ci_hi}) | {dn_acc} | {dn_sens} | {dn_spec} | {dn_f1} |\n\nResNet18 chỉ bỏ sót {r18_fn}/390 ca viêm phổi, báo nhầm {r18_fp}/234 ảnh bình thường."
+  },
+  {
+    "id": "auc",
+    "q": ["AUC là gì?", "Vì sao dùng AUC", "ROC là gì", "Ý nghĩa đường cong ROC", "PR-AUC là gì"],
+    "a": "**ROC** vẽ độ nhạy (TPR) theo 1 − độ đặc hiệu (FPR) khi thay đổi ngưỡng; **AUC** là diện tích dưới đường cong, bằng xác suất mô hình cho một ca viêm phổi ngẫu nhiên điểm cao hơn một ca bình thường ngẫu nhiên. AUC **không phụ thuộc ngưỡng** và ít bị ảnh hưởng bởi mất cân bằng lớp hơn accuracy, nên phù hợp để so sánh mô hình. AUC = 0,5 là đoán ngẫu nhiên, 1 là hoàn hảo. ResNet18 đạt {r18_auc}; PR-AUC (diện tích dưới đường Precision–Recall) là {r18_prauc}."
+  },
+  {
+    "id": "bootstrap",
+    "q": ["Khoảng tin cậy tính thế nào?", "Bootstrap là gì", "CI 95% nghĩa là gì", "Khác biệt hai mô hình có ý nghĩa thống kê không"],
+    "a": "Khoảng tin cậy 95% của AUC được ước lượng bằng **bootstrap**: lấy mẫu lại có hoàn lại 624 ảnh kiểm tra 1.000 lần, tính AUC mỗi lần, lấy phân vị 2,5% và 97,5%. ResNet18: {r18_ci_lo}–{r18_ci_hi}; DenseNet121: {dn_ci_lo}–{dn_ci_hi}. Hai khoảng **chồng lấn** nhau nên không thể khẳng định mô hình nào tốt hơn có ý nghĩa thống kê."
+  },
+  {
+    "id": "do_nhay_dac_hieu",
+    "q": ["Độ nhạy và độ đặc hiệu là gì?", "Sensitivity specificity", "Vì sao độ đặc hiệu thấp hơn độ nhạy", "Tại sao nhiều dương tính giả", "Mô hình hay báo nhầm người bình thường", "PPV NPV là gì"],
+    "a": "**Độ nhạy** = TP/(TP+FN): khả năng không bỏ sót người bệnh. **Độ đặc hiệu** = TN/(TN+FP): khả năng không báo nhầm người khoẻ. **PPV** = xác suất thật sự bệnh khi mô hình báo dương; **NPV** = xác suất thật sự khoẻ khi mô hình báo âm. ResNet18: độ nhạy {r18_sens}, độ đặc hiệu {r18_spec}, PPV {r18_ppv}, NPV {r18_npv}. Độ đặc hiệu thấp hơn vì: (1) tập huấn luyện ~74% là viêm phổi; (2) một số ảnh bình thường ở tập kiểm tra có tư thế/độ xuyên thấu khác, nhu mô trông mờ như tổn thương; (3) tập kiểm tra được gán nhãn trong đợt riêng nên phân phối khác tập huấn luyện. Hiện tượng này gặp ở hầu hết nghiên cứu trên bộ dữ liệu này. Với mục đích **sàng lọc**, ưu tiên độ nhạy và NPV cao là hợp lý."
+  },
+  {
+    "id": "nguong",
+    "q": ["Ngưỡng quyết định chọn thế nào?", "Youden là gì", "Vì sao ngưỡng Youden của hai mô hình khác nhau", "Tại sao không chọn ngưỡng trên tập test", "Ngưỡng 0,5 có tối ưu không", "Dịch chuyển phân phối là gì"],
+    "a": "Mặc định dùng ngưỡng 0,5. Ngưỡng **Youden** (tối đa J = độ nhạy + độ đặc hiệu − 1) được chọn **trên tập kiểm định** rồi áp dụng cho tập kiểm tra – không chọn trên tập kiểm tra vì như vậy là \"nhìn trộm\" đáp án, kết quả lạc quan giả. ResNet18 cho ngưỡng {r18_ythr} (độ nhạy {r18_ysens}, độ đặc hiệu giảm còn {r18_yspec}); DenseNet121 lại cho ngưỡng {dn_ythr} (độ đặc hiệu {dn_yspec}). Ngưỡng dao động mạnh vì tập kiểm định – cùng nguồn với tập huấn luyện – gần như tách biệt hoàn toàn (AUC ≈ 0,998), không có đủ ca khó. Đây là bằng chứng của **dịch chuyển phân phối** giữa tập huấn luyện và tập kiểm tra; khi triển khai thật cần hiệu chỉnh ngưỡng trên dữ liệu của chính bệnh viện (Zech và cs., 2018)."
+  },
+  {
+    "id": "so_sanh_nghien_cuu",
+    "q": ["So sánh với các nghiên cứu khác", "So với Kermany thì sao", "Có nghiên cứu đạt 98% sao bạn chỉ 94%", "Kết quả có tốt hơn công trình gốc không", "So sánh với state of the art"],
+    "a": "Trên **cùng tập kiểm tra 624 ảnh**, Kermany và cs. (2018, Inception V3) đạt AUC 0,968, accuracy 92,8%, độ nhạy 93,2%, độ đặc hiệu 90,1%. Chuyên đề đạt AUC {r18_auc}, accuracy {r18_acc}, độ nhạy {r18_sens} – cao hơn về AUC, accuracy, độ nhạy nhưng độ đặc hiệu thấp hơn ({r18_spec}). Một số nghiên cứu báo cáo ~98% (ví dụ Rahman và cs., 2020) nhưng thường **chia lại dữ liệu ngẫu nhiên theo ảnh** hoặc gộp cả tập kiểm tra, nên ảnh cùng bệnh nhân có thể lọt vào cả train và test – không so sánh trực tiếp được với thiết lập giữ nguyên tập kiểm tra gốc như ở đây."
+  },
+  {
+    "id": "qua_khop",
+    "q": ["Mô hình có bị overfitting không?", "Có quá khớp không", "Tại sao AUC validation gần 1 mà test thấp hơn", "Val AUC 0,998 test 0,991 có vấn đề gì"],
+    "a": "Đường cong huấn luyện cho thấy khoảng cách train–val nhỏ ở cuối quá trình, và mô hình được lưu theo AUC kiểm định tốt nhất nên không có dấu hiệu quá khớp nghiêm trọng. AUC kiểm định ({r18_val_auc}) cao hơn AUC kiểm tra ({r18_auc}) chủ yếu do **dịch chuyển phân phối**: tập kiểm định lấy từ cùng đợt dữ liệu với tập huấn luyện, còn tập kiểm tra được tạo riêng nên khó hơn. Mức giảm này vẫn nhỏ, nhưng là lời nhắc rằng hiệu năng trên dữ liệu bệnh viện khác có thể thấp hơn nữa."
+  },
+  {
+    "id": "vi_khuan_virus",
+    "q": ["Phân biệt viêm phổi vi khuẩn và virus được không?", "Độ nhạy theo vi khuẩn virus", "Mô hình có nhận ra viêm phổi do virus không"],
+    "a": "Mô hình chỉ phân loại nhị phân bình thường / viêm phổi, nhưng em có phân tích độ nhạy theo nhóm: ResNet18 – vi khuẩn {r18_bac}, virus {r18_vir}; DenseNet121 – vi khuẩn {dn_bac}, virus {dn_vir}. Viêm phổi vi khuẩn thường là đông đặc thuỳ khu trú, rõ nét; viêm phổi virus thường là tổn thương mô kẽ lan toả, mờ nhạt hơn. Số ca bỏ sót chỉ vài ca nên chưa đủ để kết luận khác biệt. Phân loại đa lớp vi khuẩn/virus là hướng phát triển."
+  },
+  {
+    "id": "gradcam",
+    "q": ["Grad-CAM là gì?", "Grad-CAM hoạt động như thế nào", "Công thức Grad-CAM", "Giải thích Grad-CAM", "Cách tính bản đồ nhiệt"],
+    "a": "Grad-CAM (Selvaraju và cs., ICCV 2017) tạo bản đồ nhiệt cho biết vùng nào ảnh hưởng nhiều nhất đến điểm của một lớp. Bốn bước: (1) lấy bản đồ đặc trưng A^k của lớp tích chập cuối (7×7×K); (2) lan truyền ngược gradient của điểm lớp \"viêm phổi\" y^c về A^k; (3) trọng số kênh **α_k = trung bình toàn cục của ∂y^c/∂A^k** – kênh nào làm tăng điểm viêm phổi thì quan trọng; (4) **L = ReLU(Σ_k α_k·A^k)**, giữ phần ảnh hưởng dương, phóng to lên 224×224 và chồng màu. Em tự cài đặt bằng *forward hook* (lưu A^k) và *tensor hook* (lưu gradient) của PyTorch, file *src/gradcam.py*."
+  },
+  {
+    "id": "vi_sao_gradcam",
+    "q": ["Vì sao chọn Grad-CAM mà không dùng phương pháp khác?", "Tại sao không dùng LIME SHAP", "So sánh Grad-CAM với CAM", "Integrated Gradients", "Grad-CAM++ khác gì"],
+    "a": "**CAM** (Zhou, 2016) đòi hỏi kiến trúc có global average pooling ngay trước lớp phân loại và phải huấn luyện lại; **Grad-CAM** tổng quát hoá, áp dụng cho mọi CNN mà không sửa kiến trúc. So với LIME/SHAP (phải chạy mô hình hàng trăm lần trên ảnh bị nhiễu), Grad-CAM chỉ cần 1 lần lan truyền xuôi + ngược nên nhanh, phù hợp ứng dụng thời gian thực. Saporta và cs. (*Nature Machine Intelligence*, 2022) đánh giá các phương pháp saliency trên X-quang ngực và thấy Grad-CAM định vị tốt nhất trong nhóm được so sánh (dù vẫn kém chuyên gia). Grad-CAM++ và Score-CAM là hướng so sánh tiếp theo."
+  },
+  {
+    "id": "do_phan_giai",
+    "q": ["Lớp nào dùng để tính Grad-CAM?", "Độ phân giải bản đồ nhiệt", "Tại sao heatmap mờ và thô", "Bản đồ 7x7 nghĩa là gì", "Grad-CAM có khoanh đúng tổn thương không"],
+    "a": "Lớp đích là khối *layer4* cuối của ResNet18 và lớp *norm5* của DenseNet121 – lớp tích chập cuối, nơi đặc trưng có ngữ nghĩa cao nhất. Với ảnh 224×224, bản đồ đặc trưng chỉ **7×7**, mỗi ô ứng với khoảng 32×32 điểm ảnh, nên heatmap thô: nó cho biết **vùng** mô hình chú ý, không phải ranh giới tổn thương, và có thể lan ra bờ tim, cơ hoành. Grad-CAM **không phải phân đoạn tổn thương**."
+  },
+  {
+    "id": "doc_heatmap",
+    "q": ["Đọc bản đồ nhiệt như thế nào?", "Màu đỏ nghĩa là gì", "Vì sao ảnh bình thường không có màu", "Ảnh bình thường có điểm đỏ ở góc là sao", "Heatmap của ca bình thường"],
+    "a": "Bản đồ luôn được tính cho lớp **\"viêm phổi\"**: màu đỏ/vàng là vùng làm tăng xác suất viêm phổi nhiều nhất, xanh là ít ảnh hưởng. Ở ca viêm phổi, vùng nóng nằm trong trường phổi, trùng vùng mờ đục; ở ảnh bình thường bản đồ gần như trống vì mô hình không tìm thấy bằng chứng viêm phổi. Lưu ý: mỗi bản đồ được chuẩn hoá về [0, 1] riêng, nên khi P(viêm phổi) ≈ 0 những kích hoạt rất nhỏ cũng bị phóng thành màu đỏ (ví dụ một điểm ở góc ảnh) – đó là nhiễu, không phải bằng chứng."
+  },
+  {
+    "id": "sanity_check",
+    "q": ["Sanity check là gì?", "Kiểm chứng Grad-CAM thế nào", "Làm sao biết Grad-CAM đáng tin", "Ngẫu nhiên hoá mô hình để làm gì", "Adebayo sanity check", "Kết quả sanity check"],
+    "a": "Adebayo và cs. (NeurIPS 2018) phát hiện một số bản đồ saliency gần như **không đổi** khi ngẫu nhiên hoá trọng số – tức chúng chỉ phản ánh cạnh/cấu trúc ảnh chứ không phản ánh mô hình. Em ngẫu nhiên hoá **dần từ trên xuống** (lớp cuối → khối cuối → … → toàn bộ) và đo tương quan hạng Spearman giữa bản đồ mới và bản đồ gốc trên 50 ảnh viêm phổi. Kết quả |ρ| = {r18_san_lo}–{r18_san_hi} (ResNet18), {dn_san_lo}–{dn_san_hi} (DenseNet121): bản đồ **thay đổi rõ rệt** khi mô hình mất tri thức đã học → Grad-CAM **vượt qua** sanity check."
+  },
+  {
+    "id": "truoc_relu",
+    "q": ["Vì sao so sánh bản đồ trước ReLU?", "Bản đồ toàn 0 là sao", "Tại sao sanity check dùng bản đồ thô"],
+    "a": "Khi ngẫu nhiên hoá toàn bộ mạng, tổng có trọng số Σ α_k·A^k thường âm ở mọi vị trí, nên sau ReLU **100% bản đồ bằng 0**. Nếu so sánh trên các bản đồ toàn 0 thì tương quan không xác định (hoặc bị gán 0 một cách giả tạo), dễ kết luận sai. Vì vậy em so sánh trên **bản đồ thô trước ReLU** và báo cáo riêng tỉ lệ bản đồ suy biến."
+  },
+  {
+    "id": "deletion",
+    "q": ["Deletion test là gì?", "Kiểm tra tính trung thực của Grad-CAM", "Che vùng Grad-CAM thì sao", "Faithfulness", "Kết quả deletion test", "Tại sao mức giảm xác suất nhỏ"],
+    "a": "Deletion test (dựa trên Petsiuk và cs., 2018): trên 100 ảnh viêm phổi, che 10/20/30% điểm ảnh có Grad-CAM cao nhất và so với che cùng số điểm ảnh **ngẫu nhiên**. Che 20% vùng Grad-CAM làm P(viêm phổi) giảm **{r18_del20}** (ResNet18) và **{dn_del20}** (DenseNet121), làm {r18_flip20} / {dn_flip20} ảnh đổi nhãn; che ngẫu nhiên gần như không đổi ({r18_delr20}, 0% đổi nhãn). Vậy vùng Grad-CAM **quan trọng thật** với quyết định. Mức giảm tuyệt đối còn khiêm tốn vì với viêm phổi điển hình mô hình rất tự tin (P ≈ 1) và bằng chứng phân bố rộng trên cả hai phổi – Grad-CAM trung thực về *hướng* nhưng chỉ chỉ ra phần nổi bật nhất."
+  },
+  {
+    "id": "central_energy",
+    "q": ["Bản đồ nhiệt có tập trung vào phổi không?", "Năng lượng vùng trung tâm là gì", "Grad-CAM có nhìn ra ngoài lồng ngực không"],
+    "a": "Em đo tỉ lệ tổng giá trị Grad-CAM nằm trong khung trung tâm (bỏ 15% viền mỗi phía, chiếm 49% diện tích): ResNet18 {r18_central}, DenseNet121 {dn_central} – cao hơn rõ so với 49% nếu phân bố đều, tức bản đồ tập trung vào vùng lồng ngực chứ không phải viền ảnh (nơi có chữ đánh dấu, thông tin máy chụp). Đây là chỉ báo thô vì bộ dữ liệu không có mặt nạ phổi; đánh giá chính xác cần dữ liệu có chú thích vị trí như VinDr-CXR."
+  },
+  {
+    "id": "shortcut",
+    "q": ["Mô hình có học đường tắt không?", "Shortcut learning", "Mô hình có nhìn chữ R trên ảnh không", "Mô hình có dựa vào thiết bị y tế không", "Có yếu tố gây nhiễu không"],
+    "a": "Đây là rủi ro thật: DeGrave và cs. (2021) cho thấy mô hình COVID-19 dựa vào chữ đánh dấu, tư thế, viền ảnh; Zech và cs. (2018) cho thấy CNN nhận ra được bệnh viện nguồn. Trong chuyên đề, Grad-CAM ở các ca đúng tập trung vào trường phổi chứ không vào chữ \"R\" hay dây điện cực, và ~62% năng lượng bản đồ nằm trong vùng lồng ngực. Tuy nhiên ở một số ca sai, vùng kích hoạt nằm ngoài nhu mô – nên chưa thể loại trừ hoàn toàn; phân đoạn phổi trước khi phân loại là cách khắc phục."
+  },
+  {
+    "id": "ca_sai",
+    "q": ["Phân tích các ca sai", "Ca dương tính giả như thế nào", "Ca âm tính giả như thế nào", "Vì sao mô hình bỏ sót", "Grad-CAM giúp gì khi mô hình sai"],
+    "a": "**Dương tính giả** ({r18_fp} ca với ResNet18): Grad-CAM phủ rộng gần hết phổi phải; ảnh gốc có nhu mô mờ hơn bình thường (độ xuyên thấu thấp, hít vào chưa sâu) – mô hình phản ứng với đặc điểm giống tổn thương. **Âm tính giả** ({r18_fn} ca): vùng kích hoạt nhỏ, nằm ngoài nhu mô (thành ngực, rốn phổi) – mô hình không \"thấy\" tổn thương, có thể do tổn thương kín đáo. Grad-CAM vì vậy là công cụ **gỡ lỗi**: chỉ ra ca mô hình dựa vào vùng không hợp lý, định hướng cải tiến (phân đoạn phổi, thêm dữ liệu)."
+  },
+  {
+    "id": "qua_tu_tin",
+    "q": ["Mô hình có quá tự tin không?", "Calibration là gì", "Xác suất của mô hình có đáng tin không", "Tại sao ca sai mà xác suất gần 1"],
+    "a": "Có: ở các ca dương tính giả, mô hình vẫn cho P(viêm phổi) ≈ 1,00 – mô hình **quá tự tin** (overconfident), xác suất chưa phản ánh đúng khả năng đúng/sai. Vì vậy xác suất hiện tại chưa nên dùng như điểm nguy cơ. Cách khắc phục: hiệu chỉnh xác suất bằng **temperature scaling**, hoặc ước lượng độ bất định bằng Monte Carlo dropout / ensemble để cảnh báo ca khó. Ứng dụng demo có cảnh báo \"vùng xám\" khi xác suất gần ngưỡng."
+  },
+  {
+    "id": "lam_sang",
+    "q": ["Có dùng được trong lâm sàng không?", "Có thay thế bác sĩ được không", "Áp dụng thực tế ở bệnh viện được không", "Vấn đề pháp lý đạo đức", "Triển khai thực tế cần gì"],
+    "a": "**Chưa**, và không nhằm thay thế bác sĩ. Đây là nguyên mẫu học thuật: dữ liệu một trung tâm, chỉ trẻ nhỏ, chưa ngoại kiểm, chưa được bác sĩ thẩm định lời giải thích, xác suất chưa hiệu chỉnh. Để triển khai cần: ngoại kiểm đa trung tâm (dữ liệu Việt Nam), hiệu chỉnh ngưỡng theo cơ sở, đánh giá tiền cứu với bác sĩ, tích hợp PACS, và được cơ quan quản lý cấp phép như thiết bị y tế. Vai trò phù hợp là **công cụ sàng lọc / ý kiến thứ hai**, bác sĩ là người ra quyết định cuối cùng."
+  },
+  {
+    "id": "nguoi_lon",
+    "q": ["Áp dụng cho người lớn được không?", "Mô hình có khái quát sang bệnh viện khác không", "Ngoại kiểm là gì", "External validation"],
+    "a": "Chưa chắc chắn. Dữ liệu chỉ gồm trẻ 1–5 tuổi từ **một bệnh viện**; ảnh người lớn khác về giải phẫu, tư thế chụp, loại máy. Zech và cs. (2018) cho thấy mô hình viêm phổi giảm hiệu năng rõ khi sang bệnh viện khác. Ngay trong chuyên đề, ngưỡng tối ưu đã không chuyển giao tốt từ tập kiểm định sang tập kiểm tra. Cần **ngoại kiểm** (external validation) trên dữ liệu độc lập như VinDr-CXR, ChestX-ray14 hoặc dữ liệu bệnh viện trong nước."
+  },
+  {
+    "id": "han_che",
+    "q": ["Hạn chế của đề tài là gì?", "Đề tài còn thiếu sót gì", "Điểm yếu của nghiên cứu", "Những vấn đề còn tồn tại"],
+    "a": "(1) Dữ liệu một trung tâm, chỉ trẻ 1–5 tuổi, chưa ngoại kiểm; (2) bài toán nhị phân, chưa phân biệt vi khuẩn/virus hay bệnh lý khác (lao, tràn dịch, u); (3) độ đặc hiệu ({r18_spec}) thấp hơn độ nhạy, mô hình quá tự tin ở ca sai; (4) Grad-CAM độ phân giải thấp, chưa được bác sĩ chẩn đoán hình ảnh thẩm định, chưa có mặt nạ tổn thương để đo IoU / pointing game; (5) huấn luyện trên CPU nên chưa thử kiến trúc lớn hay nhiều lần lặp để đo độ biến thiên."
+  },
+  {
+    "id": "huong_phat_trien",
+    "q": ["Hướng phát triển tiếp theo?", "Đề xuất nghiên cứu tiếp", "Nếu có thêm thời gian bạn sẽ làm gì", "Cải tiến mô hình thế nào"],
+    "a": "(1) Ngoại kiểm trên VinDr-CXR và dữ liệu bệnh viện Việt Nam, thích nghi miền (domain adaptation); (2) phân đoạn phổi (U-Net) trước khi phân loại để loại yếu tố gây nhiễu; mở rộng đa lớp (vi khuẩn/virus/COVID-19/lao); (3) hiệu chỉnh xác suất (temperature scaling), ước lượng độ bất định; (4) so sánh Grad-CAM với Grad-CAM++, Score-CAM, Integrated Gradients, đo định vị bằng pointing game/IoU, khảo sát bác sĩ; (5) lượng tử hoá, ONNX để chạy trên máy cấu hình thấp ở tuyến cơ sở, tích hợp PACS."
+  },
+  {
+    "id": "trong_nuoc",
+    "q": ["Tình hình nghiên cứu trong nước?", "Ở Việt Nam có nghiên cứu nào không", "VinDr-CXR là gì", "Chuyển đổi số y tế Việt Nam"],
+    "a": "Việt Nam thúc đẩy chuyển đổi số y tế (Quyết định 5316/QĐ-BYT năm 2020), trong đó AI hỗ trợ chẩn đoán là định hướng trọng tâm. Nhóm nghiên cứu Việt Nam công bố **VinDr-CXR** (Nguyen và cs., *Scientific Data* 2022): 18.000 ảnh X-quang ngực từ hai bệnh viện lớn, 17 bác sĩ chẩn đoán hình ảnh chú thích vị trí tổn thương. Pham và cs. (*Neurocomputing* 2021) đạt kết quả hàng đầu trên CheXpert nhờ khai thác quan hệ phân cấp giữa các bệnh. Phần lớn nghiên cứu tập trung vào độ chính xác; còn ít công trình kiểm chứng tính đúng đắn của lời giải thích."
+  },
+  {
+    "id": "ngoai_nuoc",
+    "q": ["Tình hình nghiên cứu ngoài nước?", "CheXNet là gì", "ChestX-ray14 CheXpert là gì", "Các nghiên cứu nổi bật trên thế giới"],
+    "a": "ChestX-ray8/14 (Wang và cs., 2017): hơn 100.000 ảnh, 14 nhãn bệnh. **CheXNet** (Rajpurkar và cs., 2017): DenseNet121 phát hiện viêm phổi với F1 vượt trung bình bốn bác sĩ chẩn đoán hình ảnh. CheXpert (Irvin và cs., 2019): 224.316 ảnh, nhãn có độ không chắc chắn. Kermany và cs. (*Cell*, 2018): bộ dữ liệu viêm phổi trẻ em, AUC 0,968. Về giải thích: CAM (2016), Grad-CAM (2017), Grad-CAM++ (2018); các nghiên cứu phản biện: Zech (2018), Adebayo (2018), DeGrave (2021), Saporta (2022)."
+  },
+  {
+    "id": "f1",
+    "q": ["F1 score là gì?", "Vì sao NPV cao quan trọng", "Ý nghĩa NPV trong sàng lọc"],
+    "a": "**F1** = 2·PPV·Độ nhạy / (PPV + Độ nhạy), trung bình điều hoà của precision và recall: ResNet18 {r18_f1}, DenseNet121 {dn_f1}. **NPV** cao ({r18_npv} với ResNet18, {dn_npv} với DenseNet121) nghĩa là khi mô hình nói \"bình thường\" thì rất đáng tin – đúng yêu cầu của công cụ **sàng lọc**: loại trừ nhanh các ca bình thường, các ca dương tính chuyển bác sĩ xác nhận."
+  },
+  {
+    "id": "regularization",
+    "q": ["Dùng kỹ thuật chống quá khớp nào?", "Dropout weight decay", "Regularization"],
+    "a": "Dropout 0,3 trước lớp phân loại, weight decay 10⁻⁴ (AdamW), tăng cường dữ liệu (cắt, xoay, độ sáng/tương phản), dừng sớm và lưu mô hình theo AUC kiểm định tốt nhất, cùng với học chuyển giao từ ImageNet giúp giảm nhu cầu dữ liệu."
+  },
+  {
+    "id": "ham_mat_mat",
+    "q": ["Hàm mất mát là gì?", "Loss function", "Vì sao dùng 2 đầu ra softmax thay vì sigmoid"],
+    "a": "Entropy chéo có trọng số: ℒ = −(1/N) Σ w_{y_n} log p_{n, y_n}. Mô hình có 2 đầu ra với softmax; P(viêm phổi) là xác suất của lớp thứ hai. Dùng 2 đầu ra + softmax tương đương về mặt toán học với 1 đầu ra + sigmoid cho bài toán nhị phân, và thuận tiện cho Grad-CAM (lấy gradient theo logit của lớp \"viêm phổi\")."
+  },
+  {
+    "id": "app",
+    "q": ["Ứng dụng demo hoạt động thế nào?", "App Streamlit làm gì", "Deploy ứng dụng ở đâu", "Thời gian dự đoán một ảnh", "Demo chạy thế nào"],
+    "a": "Ứng dụng Streamlit (*app.py*): chọn mô hình, tải ảnh hoặc chọn ảnh mẫu → mô hình trả kết luận, xác suất, bản đồ Grad-CAM; có thể chỉnh ngưỡng để thấy đánh đổi độ nhạy/độ đặc hiệu, cảnh báo khi xác suất gần ngưỡng, tải ảnh kết quả. Suy luận trên CPU ~0,1 giây/ảnh (ResNet18), ~1 giây (DenseNet121). Chạy cục bộ: *streamlit run app.py*; đã deploy lên Streamlit Community Cloud; mã nguồn trên GitHub."
+  },
+  {
+    "id": "cong_cu",
+    "q": ["Dùng công cụ thư viện gì?", "Ngôn ngữ lập trình", "Cấu trúc mã nguồn", "Có tái lập được kết quả không", "Mã nguồn ở đâu"],
+    "a": "Python 3.11; PyTorch 2.5.1 + torchvision (mô hình, Grad-CAM); scikit-learn (chia dữ liệu, chỉ số); OpenCV, Matplotlib (ảnh, biểu đồ); Streamlit (ứng dụng). Mã chia thành các bước: *prepare_data.py → train.py → evaluate.py → explain.py → app.py*; seed cố định 42 nên tái lập được. Mã nguồn công khai trên GitHub (nghiachauphi/chest-xray-pneumonia-gradcam), kèm notebook Google Colab chạy toàn bộ quy trình."
+  },
+  {
+    "id": "khac_biet_gradcam",
+    "q": ["Grad-CAM của ResNet và DenseNet khác nhau thế nào?", "Hai mô hình nhìn ảnh giống nhau không"],
+    "a": "Cả hai đều tập trung vào trường phổi ở ca viêm phổi và gần như trống ở ảnh bình thường. Khác biệt: bản đồ DenseNet121 thường **rộng và lan toả hơn**, có ca trải thành dải ngang qua hai phổi và trung thất. Hai mô hình có hiệu năng gần như nhau nhưng \"nhìn\" ảnh hơi khác – nhắc rằng Grad-CAM là lời giải thích cho **một mô hình cụ thể**, không phải bản đồ tổn thương khách quan. Deletion test của DenseNet121 mạnh hơn ({dn_del20} so với {r18_del20} khi che 20%)."
+  },
+  {
+    "id": "batchnorm",
+    "q": ["Khởi tạo lại BatchNorm khi sanity check thế nào?", "Ngẫu nhiên hoá dần từng lớp là gì", "Cascading randomization"],
+    "a": "Cascading randomization: lần lượt khởi tạo lại các khối từ trên xuống – ResNet18: lớp FC → + layer4 → + layer3 → toàn bộ; DenseNet121: lớp phân loại → + denseblock4 → + denseblock3 → toàn bộ. Với mỗi module em gọi *reset_parameters()*; riêng BatchNorm còn đặt lại thống kê trượt (*reset_running_stats*). Sau mỗi giai đoạn tính lại Grad-CAM và đo tương quan Spearman với bản đồ gốc."
+  }
+]

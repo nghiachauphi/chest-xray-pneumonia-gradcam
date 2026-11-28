@@ -20,6 +20,7 @@ from config import OUTPUTS, FIG_DIR, DISPLAY  # noqa: E402
 from dataset import get_transforms  # noqa: E402
 from gradcam import GradCAM, denormalize, overlay  # noqa: E402
 from model import load_checkpoint, target_layer  # noqa: E402
+from chatbot import QABot, KB_PATH  # noqa: E402
 
 SAMPLES = ROOT / "samples"
 ORDER = ["resnet18", "densenet121", "efficientnet_b0"]
@@ -64,6 +65,12 @@ def get_model(name):
         p.requires_grad_(True)
     # Mô hình dùng chung giữa các phiên -> khoá để hook Grad-CAM của hai yêu cầu không chồng nhau
     return model, ckpt, threading.Lock()
+
+
+@st.cache_resource
+def get_bot(kb_mtime):
+    # kb_mtime: tải lại kho hỏi–đáp khi file knowledge/hoi_dap.json được sửa
+    return QABot()
 
 
 @st.cache_data
@@ -135,7 +142,10 @@ st.markdown("<div class='subtitle'>Mạng CNN học chuyển giao phân loại <
             "giải thích quyết định bằng <b>Grad-CAM</b>. Công cụ hỗ trợ học tập – không thay thế chẩn đoán của bác sĩ.</div>",
             unsafe_allow_html=True)
 
-tab_pred, tab_perf, tab_about = st.tabs(["Phân tích ảnh", "Hiệu năng mô hình", "Giới thiệu"])
+TAB_LABELS = ["Phân tích ảnh", "Hỏi đáp", "Hiệu năng mô hình", "Giới thiệu"]
+# Mở thẳng tab Hỏi đáp: http://localhost:8501/?tab=hoidap  (thêm &q=... để hỏi ngay một câu)
+open_qa = st.query_params.get("tab") == "hoidap"
+tab_pred, tab_qa, tab_perf, tab_about = st.tabs(TAB_LABELS, default=TAB_LABELS[1] if open_qa else None)
 
 # ---------- tab 1: phân tích ----------
 with tab_pred:
@@ -187,6 +197,66 @@ with tab_pred:
                                width="stretch")
             st.caption(f"{DISPLAY.get(name, name)} · epoch {ckpt['epoch']} · AUC kiểm định "
                        f"{ckpt['val_auc']:.4f}".replace(".", ",") + f" · PyTorch {torch.__version__}")
+
+# ---------- tab Hỏi đáp: chatbot cục bộ ----------
+QA_SUGGEST = ["tom_tat", "chia_du_lieu", "gradcam", "sanity_check", "deletion",
+              "do_nhay_dac_hieu", "so_sanh_nghien_cuu", "han_che", "lam_sang", "huong_phat_trien"]
+CONFIDENT, UNSURE = 0.40, 0.28
+
+with tab_qa:
+    bot = get_bot(KB_PATH.stat().st_mtime)
+    history = st.session_state.setdefault("qa_history", [])
+
+    def ask(question):
+        question = (question or "").strip()
+        if question:
+            history.insert(0, {"q": question, **bot.ask(question)})
+
+    def ask_from_pill():
+        ask(st.session_state.get("qa_pill"))
+        st.session_state.qa_pill = None
+
+    q_param = st.query_params.get("q")
+    if q_param and st.session_state.get("qa_param_done") != q_param:
+        st.session_state.qa_param_done = q_param
+        ask(q_param)
+
+    st.markdown("#### Hỏi đáp nhanh về đề tài")
+    st.caption("Gõ câu hỏi (có dấu hoặc không dấu) rồi nhấn Enter. Câu trả lời lấy từ kho hỏi–đáp soạn sẵn theo báo cáo; "
+               "số liệu được điền tự động từ kết quả thực nghiệm. Chạy hoàn toàn trên máy, không cần Internet.")
+    with st.form("qa_form", clear_on_submit=True, border=False):
+        c_in, c_btn = st.columns([7, 1], vertical_alignment="bottom")
+        question = c_in.text_input("Câu hỏi", placeholder="Ví dụ: Vì sao phải chia dữ liệu theo bệnh nhân?",
+                                   label_visibility="collapsed")
+        if c_btn.form_submit_button("Hỏi", type="primary", width="stretch"):
+            ask(question)
+
+    by_id = {it["id"]: it["q"][0] for it in bot.items}
+    st.pills("Câu hỏi thường gặp", [by_id[i] for i in QA_SUGGEST if i in by_id], key="qa_pill",
+             on_change=ask_from_pill)
+
+    for n, h in enumerate(history):
+        with st.container(border=True):
+            st.markdown(f"**Hỏi:** {h['q']}")
+            if h["answer"] is None or h["score"] < UNSURE:
+                st.info("Chưa có câu trả lời phù hợp trong kho. Thử diễn đạt khác, hoặc chọn một câu gần nghĩa bên dưới.")
+            else:
+                if h["score"] < CONFIDENT:
+                    st.warning(f"Chưa chắc khớp. Câu gần nhất trong kho: “{h['matched']}”")
+                st.markdown(h["answer"])
+                st.caption(f"Khớp với: “{h['matched']}” · độ khớp {h['score']:.2f}".replace(".", ","))
+            if h["related"]:
+                cols = st.columns(len(h["related"]))
+                for c, rq in zip(cols, h["related"]):
+                    c.button(rq, key=f"rel_{len(history) - n}_{rq}", on_click=ask, args=(rq,),
+                             type="tertiary", icon=":material/subdirectory_arrow_right:")
+
+    if history:
+        st.button("Xoá lịch sử hỏi đáp", on_click=history.clear, icon=":material/delete:")
+    with st.expander(f"Xem toàn bộ kho câu hỏi ({len(bot.items)} chủ đề)"):
+        for it in bot.items:
+            st.markdown(f"- {it['q'][0]}")
+        st.caption(f"Thêm hoặc sửa câu hỏi trong knowledge/hoi_dap.json – ứng dụng tự tải lại.")
 
 # ---------- tab 2: hiệu năng ----------
 with tab_perf:

@@ -1,6 +1,8 @@
-# torch 2.5.1 được chọn vì nạp được khi Windows Smart App Control đang bật
-torch==2.5.1
-torchvision==0.20.1
+# CPU-only PyTorch (small; works on Windows, Linux and Streamlit Community Cloud).
+# torch 2.5.1 is pinned because it loads with Windows Smart App Control enabled.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
 numpy<2.2
 pandas
 scikit-learn

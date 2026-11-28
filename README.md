@@ -60,6 +60,15 @@ streamlit run app.py
 Chạy trên CPU (Intel i5-14400, 16 luồng): khoảng 7–8 phút/epoch cho mỗi mô hình khi chạy riêng.
 Có GPU CUDA thì mã tự dùng GPU.
 
+## Deploy lên Streamlit Community Cloud
+
+1. Vào https://share.streamlit.io → **Create app** → chọn repo này, nhánh `main`.
+2. **Main file path:** `app.py`
+3. **Advanced settings → Python version:** `3.12` (torch 2.5.1 chưa hỗ trợ Python mới hơn).
+4. Bấm **Deploy**. `requirements.txt` đã dùng bản PyTorch chỉ CPU nên dung lượng cài đặt nhỏ.
+
+App có sẵn 4 ảnh mẫu trong `samples/` (chọn "Dùng ảnh mẫu") để thử mà không cần tải ảnh lên.
+
 ## Kết quả (tập kiểm tra gốc 624 ảnh, ngưỡng 0,5)
 
 | Mô hình | AUC (CI 95%) | Acc | Độ nhạy | Độ đặc hiệu | F1 |

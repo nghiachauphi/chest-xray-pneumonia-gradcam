@@ -50,7 +50,8 @@ def build_context(outputs: Path = OUTPUTS) -> dict:
                 f"{p}_val_auc": _num(m["val_auc"], 4), f"{p}_epoch": m["best_epoch"],
                 f"{p}_acc": _pct(a["accuracy"]), f"{p}_sens": _pct(a["sensitivity"]), f"{p}_spec": _pct(a["specificity"]),
                 f"{p}_ppv": _pct(a["precision"]), f"{p}_npv": _pct(a["npv"]), f"{p}_f1": _num(a["f1"]),
-                f"{p}_fn": a["fn"], f"{p}_fp": a["fp"],
+                f"{p}_fn": a["fn"], f"{p}_fp": a["fp"], f"{p}_tp": a["tp"], f"{p}_tn": a["tn"],
+                f"{p}_yfn": y["fn"], f"{p}_yfp": y["fp"],
                 f"{p}_ythr": _num(y["threshold"], 2), f"{p}_ysens": _pct(y["sensitivity"]), f"{p}_yspec": _pct(y["specificity"]),
                 f"{p}_bac": _pct(m["sens_by_subtype"]["bacteria"]), f"{p}_vir": _pct(m["sens_by_subtype"]["virus"]),
             })

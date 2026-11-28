@@ -63,7 +63,7 @@ Có GPU CUDA thì mã tự dùng GPU.
 ## Chatbot hỏi–đáp (tab "Hỏi đáp" trong app)
 
 Trợ lý trả lời câu hỏi về đề tài khi báo cáo, chạy hoàn toàn cục bộ (không Internet, không mô hình ngôn ngữ):
-kho 43 chủ đề hỏi–đáp trong `knowledge/hoi_dap.json`, tìm câu gần nghĩa nhất bằng TF-IDF (gõ có dấu hay không dấu đều được),
+kho 89 chủ đề hỏi–đáp trong `knowledge/hoi_dap.json`, tìm câu gần nghĩa nhất bằng TF-IDF (gõ có dấu hay không dấu đều được),
 số liệu trong câu trả lời được điền tự động từ `outputs/`. Mở thẳng tab: `http://localhost:8501/?tab=hoidap`.
 Thêm câu hỏi: sửa file JSON (mỗi mục gồm `q` – các cách hỏi, `a` – câu trả lời), app tự tải lại.
 

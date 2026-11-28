@@ -38,7 +38,7 @@ class GradCAM:
         """x: tensor (1,3,H,W). Trả về (cam HxW trong [0,1], xác suất softmax, lớp dùng để giải thích).
         relu=False trả về bản đồ thô (trước ReLU) – dùng cho sanity check để tránh bản đồ toàn 0."""
         self.model.zero_grad(set_to_none=True)
-        x = x.requires_grad_(True)
+        x = x.to(next(self.model.parameters()).device).requires_grad_(True)   # theo thiết bị của mô hình
         logits = self.model(x)
         probs = F.softmax(logits, dim=1)[0].detach()
         if class_idx is None:

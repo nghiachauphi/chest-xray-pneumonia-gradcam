@@ -173,7 +173,8 @@ def sanity_check(model, name, ds, idxs):
 
 @torch.no_grad()
 def p_pneu(model, x):
-    return torch.softmax(model(x), 1)[:, 1].numpy()
+    x = x.to(next(model.parameters()).device)
+    return torch.softmax(model(x), 1)[:, 1].cpu().numpy()
 
 
 def deletion_test(model, name, ds, idxs, fracs=(0.1, 0.2, 0.3)):
@@ -221,6 +222,7 @@ def main():
     name = args.model
 
     model, _ = load_checkpoint(OUTPUTS / f"best_{name}.pt")
+    model.to("cuda" if torch.cuda.is_available() else "cpu")   # dùng GPU nếu có (Colab)
     for p in model.parameters():
         p.requires_grad_(True)
     ds = ChestXRay("test")

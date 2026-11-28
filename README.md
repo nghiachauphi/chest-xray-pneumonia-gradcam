@@ -60,6 +60,14 @@ streamlit run app.py
 Chạy trên CPU (Intel i5-14400, 16 luồng): khoảng 7–8 phút/epoch cho mỗi mô hình khi chạy riêng.
 Có GPU CUDA thì mã tự dùng GPU.
 
+## Chạy trên Google Colab
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nghiachauphi/chest-xray-pneumonia-gradcam/blob/main/ChestXray_GradCAM_Colab.ipynb)
+
+Notebook `ChestXray_GradCAM_Colab.ipynb` chạy toàn bộ quy trình (tải dữ liệu → huấn luyện → đánh giá → Grad-CAM → thử ảnh của bạn).
+Chọn *Runtime → Change runtime type → T4 GPU* trước khi chạy; toàn bộ mất khoảng 30–45 phút.
+Đặt `TRAIN = False` trong notebook để dùng checkpoint có sẵn và bỏ qua huấn luyện.
+
 ## Deploy lên Streamlit Community Cloud
 
 1. Vào https://share.streamlit.io → **Create app** → chọn repo này, nhánh `main`.

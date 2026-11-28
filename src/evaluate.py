@@ -29,9 +29,10 @@ COLORS = {"resnet18": "#0F766E", "densenet121": "#B45309", "efficientnet_b0": "#
 
 @torch.no_grad()
 def predict(model, split):
+    device = next(model.parameters()).device
     ds = ChestXRay(split)
-    dl = DataLoader(ds, batch_size=64, shuffle=False, num_workers=4)
-    ps = [torch.softmax(model(x), 1)[:, 1].numpy() for x, _ in dl]
+    dl = DataLoader(ds, batch_size=64, shuffle=False, num_workers=2)
+    ps = [torch.softmax(model(x.to(device)), 1)[:, 1].cpu().numpy() for x, _ in dl]
     return ds.df.y.values, np.concatenate(ps), ds.df
 
 
@@ -106,6 +107,7 @@ def main():
     results, curves = {}, {}
     for name in args.models:
         model, ckpt = load_checkpoint(OUTPUTS / f"best_{name}.pt")
+        model.to("cuda" if torch.cuda.is_available() else "cpu")
         yv, pv, _ = predict(model, "val")
         yt, pt, df = predict(model, "test")
 

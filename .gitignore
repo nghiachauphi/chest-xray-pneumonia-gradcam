@@ -1,0 +1,19 @@
+# Dữ liệu (tải lại bằng kagglehub – xem README)
+data/
+
+# Môi trường ảo
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Log tạm
+outputs/streamlit.log
+
+# Hệ điều hành / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,13 @@
+# torch 2.5.1 được chọn vì nạp được khi Windows Smart App Control đang bật
+torch==2.5.1
+torchvision==0.20.1
+numpy<2.2
+pandas
+scikit-learn
+scipy
+matplotlib
+opencv-python-headless
+pillow
+tqdm
+kagglehub
+streamlit>=1.45

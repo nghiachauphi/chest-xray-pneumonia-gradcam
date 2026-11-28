@@ -1,0 +1,23 @@
+{
+  "train": {
+    "PNEUMONIA": 3494,
+    "NORMAL": 1214
+  },
+  "val": {
+    "PNEUMONIA": 389,
+    "NORMAL": 135
+  },
+  "test": {
+    "PNEUMONIA": 390,
+    "NORMAL": 234
+  },
+  "patients": {
+    "train": 2386,
+    "val": 264,
+    "test": 404
+  },
+  "pneumonia_subtypes_test": {
+    "bacteria": 242,
+    "virus": 148
+  }
+}

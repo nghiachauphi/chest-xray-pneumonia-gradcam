@@ -156,9 +156,12 @@ with tab_pred:
     else:
         img = Image.open(source).convert("L")
         base, cam, p, ckpt = predict(name, img)
-        heat = overlay(base, cam, 1.0 if view == "Chỉ heatmap" else alpha)
         positive = p >= thr
         uncertain = abs(p - thr) < GREY_ZONE
+        # Độ đậm bản đồ nhiệt theo xác suất so với ngưỡng: đạt/vượt ngưỡng -> đậm đủ,
+        # dưới ngưỡng -> mờ dần (về màu lạnh) theo tỉ lệ P/ngưỡng. Kéo ngưỡng là bản đồ đổi theo.
+        strength = min(1.0, p / thr)
+        heat = overlay(base, cam * strength, 1.0 if view == "Chỉ heatmap" else alpha)
 
         c1, c2, c3 = st.columns([1, 1, 1.05], gap="medium")
         with c1:
@@ -166,7 +169,10 @@ with tab_pred:
             st.markdown("<div class='img-cap'>Ảnh đầu vào (224×224)</div>", unsafe_allow_html=True)
         with c2:
             st.image(heat, width="stretch")
-            st.markdown("<div class='img-cap'>Grad-CAM cho lớp “viêm phổi”</div>", unsafe_allow_html=True)
+            cap = "Grad-CAM cho lớp “viêm phổi”"
+            if strength < 1:
+                cap += f" · độ đậm {pct(strength, 0)} (P/ngưỡng)"
+            st.markdown(f"<div class='img-cap'>{cap}</div>", unsafe_allow_html=True)
         with c3:
             fill = "#DC2626" if positive else "#059669"
             notes = []
@@ -174,8 +180,11 @@ with tab_pred:
                 notes.append("<div class='note warn'>Xác suất gần ngưỡng quyết định – kết quả không chắc chắn, "
                              "cần bác sĩ đọc phim.</div>")
             if p < 0.05:
-                notes.append("<div class='note'>Mô hình gần như không thấy dấu hiệu viêm phổi. Bản đồ nhiệt đã được "
-                             "chuẩn hoá nên các điểm sáng nhỏ chủ yếu là nhiễu, không phải tổn thương.</div>")
+                notes.append("<div class='note'>Mô hình gần như không thấy dấu hiệu viêm phổi nên bản đồ nhiệt "
+                             "được làm mờ gần hết; các điểm còn lại chủ yếu là nhiễu, không phải tổn thương.</div>")
+            elif not positive:
+                notes.append(f"<div class='note'>Xác suất dưới ngưỡng nên bản đồ nhiệt được làm mờ còn "
+                             f"{pct(strength, 0)} độ đậm. Hạ ngưỡng xuống dưới {pct(p)} để xem đầy đủ.</div>")
             else:
                 notes.append("<div class='note'>Vùng đỏ/vàng là nơi đóng góp nhiều nhất vào xác suất viêm phổi. "
                              "Đây là vùng mô hình chú ý, không phải ranh giới tổn thương.</div>")

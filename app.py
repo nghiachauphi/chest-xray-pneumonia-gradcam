@@ -79,8 +79,32 @@ def load_metrics():
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
 
-def predict(name, img):
+@st.cache_data
+def load_test_preds(name):
+    # Xác suất dự đoán trên tập kiểm tra -> tính độ nhạy/đặc hiệu tại ngưỡng bất kỳ
+    f = OUTPUTS / f"test_predictions_{name}.csv"
+    if not f.exists():
+        return None
+    import csv
+    with f.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    return (np.array([int(r["y"]) for r in rows]), np.array([float(r["prob"]) for r in rows]))
+
+
+def rates_at(name, thr):
+    data = load_test_preds(name)
+    if data is None:
+        return None
+    y, prob = data
+    pred = prob >= thr
+    return pred[y == 1].mean(), (~pred[y == 0]).mean(), (pred == y).mean()
+
+
+@st.cache_data(max_entries=32, show_spinner="Đang chạy mô hình và tính Grad-CAM…")
+def predict(name, img_bytes):
+    """Chạy mô hình một lần cho mỗi (ảnh, mô hình) và lưu cache, để kéo thanh ngưỡng không phải suy luận lại."""
     model, ckpt, lock = get_model(name)
+    img = Image.open(io.BytesIO(img_bytes)).convert("L")
     x = get_transforms(train=False)(img)[None]
     with lock:
         gc = GradCAM(model, target_layer(model, name))
@@ -88,7 +112,8 @@ def predict(name, img):
             cam, probs, _ = gc(x.clone(), class_idx=1)
         finally:
             gc.remove()
-    return denormalize(x[0]), cam, float(probs[1]), ckpt
+    info = {"epoch": ckpt["epoch"], "val_auc": ckpt["val_auc"]}
+    return denormalize(x[0]), cam, float(probs[1]), info
 
 
 def to_png(arr):
@@ -121,20 +146,33 @@ with st.sidebar:
     st.markdown("### Mô hình")
     if available:
         name = st.selectbox("Kiến trúc CNN", available, format_func=lambda n: DISPLAY.get(n, n))
-        m = metrics.get(name)
-        if m:
-            k1, k2, k3 = st.columns(3)
-            auc_txt = f"{m['test_auc']:.3f}".replace(".", ",")
-            k1.markdown(f"<div class='kpi'><b>{auc_txt}</b><span>AUC</span></div>", unsafe_allow_html=True)
-            k2.markdown(f"<div class='kpi'><b>{pct(m['at_0_5']['sensitivity'], 0)}</b><span>Độ nhạy</span></div>", unsafe_allow_html=True)
-            k3.markdown(f"<div class='kpi'><b>{pct(m['at_0_5']['specificity'], 0)}</b><span>Đặc hiệu</span></div>", unsafe_allow_html=True)
-            st.caption("Trên tập kiểm tra 624 ảnh, ngưỡng 0,5")
+        kpi_box = st.container()   # điền sau khi đọc thanh ngưỡng bên dưới
 
     st.markdown("### Hiển thị")
     thr = st.slider("Ngưỡng quyết định", 0.05, 0.95, 0.50, 0.05,
                     help="Giảm ngưỡng → tăng độ nhạy (ít bỏ sót), đổi lại báo nhầm nhiều hơn.")
     view = st.segmented_control("Bản đồ Grad-CAM", ["Chồng lên ảnh", "Chỉ heatmap"], default="Chồng lên ảnh")
     alpha = st.slider("Độ đậm bản đồ nhiệt", 0.1, 0.9, 0.45, 0.05, disabled=view == "Chỉ heatmap")
+
+    if available:
+        m = metrics.get(name)
+        r = rates_at(name, thr)
+        if m or r:
+            with kpi_box:
+                if r:
+                    sens, spec, acc = r
+                else:   # không có file dự đoán -> chỉ có số liệu tại ngưỡng 0,5
+                    sens, spec, acc = (m["at_0_5"][k] for k in ("sensitivity", "specificity", "accuracy"))
+                k1, k2, k3 = st.columns(3)
+                if m:
+                    auc_txt = f"{m['test_auc']:.3f}".replace(".", ",")
+                    k1.markdown(f"<div class='kpi'><b>{auc_txt}</b><span>AUC</span></div>", unsafe_allow_html=True)
+                else:
+                    k1.markdown(f"<div class='kpi'><b>{pct(acc, 0)}</b><span>Chính xác</span></div>", unsafe_allow_html=True)
+                k2.markdown(f"<div class='kpi'><b>{pct(sens, 0)}</b><span>Độ nhạy</span></div>", unsafe_allow_html=True)
+                k3.markdown(f"<div class='kpi'><b>{pct(spec, 0)}</b><span>Đặc hiệu</span></div>", unsafe_allow_html=True)
+                thr_txt = f"{thr:.2f}".replace(".", ",") if r else "0,5"
+                st.caption(f"Trên tập kiểm tra 624 ảnh, ngưỡng {thr_txt}")
 
 # ---------- header ----------
 st.title("Chẩn đoán viêm phổi trên X-quang ngực")
@@ -154,8 +192,8 @@ with tab_pred:
     elif source is None:
         st.info("Chọn một ảnh mẫu hoặc tải ảnh X-quang ngực thẳng lên ở thanh bên trái để bắt đầu.")
     else:
-        img = Image.open(source).convert("L")
-        base, cam, p, ckpt = predict(name, img)
+        img_bytes = source.getvalue() if hasattr(source, "getvalue") else Path(source).read_bytes()
+        base, cam, p, ckpt = predict(name, img_bytes)
         positive = p >= thr
         uncertain = abs(p - thr) < GREY_ZONE
         # Độ đậm bản đồ nhiệt theo xác suất so với ngưỡng: đạt/vượt ngưỡng -> đậm đủ,
